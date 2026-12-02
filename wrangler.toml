@@ -1,14 +1,15 @@
 # ============================================================
-# Pages 项目默认配置
+# 通用配置（适配所有人 / 两种部署方式）
 #
-# 这里只放静态站点的构建配置，不包含数据库绑定。
-# D1 数据库请在 Cloudflare Dashboard 中手动创建，并在
-# 项目 Settings → Bindings（Pages 为 Functions）里以变量名 DB 绑定。
-# 详见 README「部署」章节。
+# 本文件刻意保持为「最小中性配置」：
+#   1. Pages 项目：构建输出目录、D1 绑定全部在 Cloudflare Dashboard
+#      手动设置。这样 Dashboard 的 Bindings 加号保持可点，不会被本文件
+#      锁定为配置源。
+#   2. Worker 项目：运行 npm run deploy 时，脚本会临时切换为 Worker
+#      配置，部署完成后自动恢复本文件。
 #
-# Worker 部署请运行 `npm run deploy`，脚本会临时切换为 Worker 配置
-# （main + assets），部署完成后自动恢复本文件。
+# Pages 部署请在 Dashboard 把 Build output directory 填为 public，并在
+# Settings → Bindings 里以变量名 DB 手动绑定 D1。详见 README「部署」章节。
 # ============================================================
 name = "countdown-days"
-pages_build_output_dir = "./public"
 compatibility_date = "2025-06-01"

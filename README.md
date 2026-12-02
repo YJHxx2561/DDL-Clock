@@ -68,36 +68,57 @@ countdown-app/
 **推荐用 Git 集成部署**：连上 GitHub 仓库后，以后 `git push` 就会自动构建部署，无需每次敲命令。两种 Git 集成都已适配。
 
 > **关于数据库（重要）**
-> 本项目**不会在部署时自动创建或迁移数据库**，也不会向 `wrangler.toml` 写入 `database_id`。
+> 本项目**不会在部署时自动创建或迁移数据库**，也不向 `wrangler.toml` 写入任何数据库信息。
 > D1 数据库完全在 **Cloudflare Dashboard 手动创建、手动建表、手动绑定**（变量名固定为 `DB`）。
-> 这样部署脚本与 CI 环境都不需要任何数据库写权限，也不会因占位符 `database_id` 失败。
+> 仓库里的 `wrangler.toml` 刻意保持为**最小中性配置**（只有 `name` 和 `compatibility_date`），
+> 既不含 `pages_build_output_dir`，也不含 `main` / D1 绑定——这样任何人在自己账号下 clone
+> 本项目都能部署，且 Dashboard 的绑定入口不会被配置文件锁定。
+
+---
+
+## ⚠️ 先搞清楚：为什么 Bindings 的「加号」是灰色 / 点不了
+
+如果你的 Pages 项目 **Settings → Bindings** 里的 **Add** 加号是灰色禁用状态，通常是因为：
+
+> 项目曾经用过**含 `pages_build_output_dir` 的 `wrangler.toml`** 部署过一次。
+> 此时 Cloudflare 把该文件当作配置的 **source of truth**，于是 Dashboard 里的绑定配置被锁定、不可编辑。
+
+本项目已经把 `wrangler.toml` 改成中性配置来解决这个问题。**如果你是被锁定的旧项目**，按下面顺序解锁：
+
+1. 先把本仓库的最新代码 push 上去（新配置不含 `pages_build_output_dir`）。
+2. 等 Pages **重新部署成功一次**——这一步会让 Cloudflare 知道不再由配置文件接管。
+3. 再回到项目 **Settings → Bindings**，此时 **Add** 加号应恢复可点；若仍是灰色，刷新页面或重新登录 Dashboard 后再试。
+
+> 新建的 Pages 项目从一开始就是可编辑的，不受此问题影响。
 
 ---
 
 ## 第 0 步（必做）：手动创建并绑定 D1 数据库
 
-无论选 Pages 还是 Worker，都要先在 Dashboard 完成这一步。**只需做一次**。
+无论选 Pages 还是 Worker，都要先在 Dashboard 完成这一步。**只需做一次**。数据库的**名字可以任意**（不一定是 `countdown-db`），真正必须一致的是**绑定变量名 `DB`**。
 
 ### 1. 创建数据库
 
 1. 打开 [Cloudflare Dashboard → Workers & Pages → D1](https://dash.cloudflare.com/?to=/:account/workers-and-pages/d1)。
-2. 点击 **Create database**，名称填 `countdown-db`，随便选一个区域。
+2. 点击 **Create database**，名称随意（例如 `countdown-db`），区域随便选。
 3. 创建完成后，进入该数据库 → **Console** 标签。
 
 ### 2. 建表
 
 把仓库里 [`schema.sql`](./schema.sql) 的全部内容复制粘贴到 Console 输入框，点击执行。这会创建 `users` / `sessions` / `settings` / `countdowns` 四张表及默认设置。（可重复执行，语句均为幂等。）
 
-### 3. 绑定数据库（变量名 `DB`）
+### 3. 绑定数据库（变量名必须是 `DB`）
+
+> 前提：Pages 项目已创建成功，且 **Bindings → Add** 加号可点（见上方解锁说明）。
 
 - **Pages 项目**：项目 → **Settings** → **Bindings** → **Add** → **D1 database bindings**：
-  - Variable name 填 `DB`（**必须完全一致，代码里读的是 `env.DB`**）
-  - D1 database 选 `countdown-db`
+  - Variable name 填 `DB`（**必须完全一致，代码里读的是 `env.DB`**；数据库叫什么名字都无所谓）
+  - D1 database 选你刚创建的库
   - 保存后必须 **Redeploy** 一次绑定才生效
-  > 新版 Dashboard 已把绑定入口统一到 **Settings → Bindings**，旧的 **Settings → Functions** 入口已取消；如果看不到 D1 选项，请刷新页面或确认项目已创建成功。
+  - 新版 Dashboard 入口是 **Settings → Bindings**；旧的 **Settings → Functions → D1 bindings** 已取消。
 - **Worker 项目**：Worker → **Settings** → **Bindings** → **Add** → **D1 database**：
   - Variable name 填 `DB`
-  - D1 database 选 `countdown-db`
+  - D1 database 选你刚创建的库
 
 保存后即可。此后应用就能通过 `env.DB` 访问数据库。
 
@@ -118,17 +139,17 @@ Pages 托管静态前端，`functions/api/[[route]].js` 提供 API，D1 用上�
 
    | 配置项 | 值 |
    |--------|-----|
-   | Project name | `countdown-days` |
+   | Project name | `countdown-days`（或任意名字） |
    | Production branch | `main` |
    | Framework preset | **None** |
-   | **Build command** | `npm run build:ci` |
+   | **Build command** | 留空即可（或填 `npm run build:ci`） |
    | **Build output directory** | `public` |
    | Root directory | 留空（仓库根目录） |
 
-   > `build:ci` 检测到 `CF_PAGES=1`，只确保 `wrangler.toml` 为 Pages 格式后以 0 退出；**不建库、不建表、不部署**——部署由 Pages 平台完成。
+   > **Build output directory 必须在 Dashboard 填 `public`**：因为 `wrangler.toml` 刻意不含 `pages_build_output_dir`，Pages 需要从这里知道静态文件在哪。`build:ci` 检测到 `CF_PAGES=1` 后只保持配置为中性、以 0 退出；**不建库、不建表、不部署**——部署由 Pages 平台完成。
 
 5. 点击 **Save and Deploy**。构建完成后访问 `*.pages.dev`。
-6. 回到项目 **Settings → Bindings**，确认第 0 步的 `DB` 绑定已添加（若创建项目时尚未绑定，现在加上，然后重新部署一次）。
+6. 回到项目 **Settings → Bindings → Add → D1 database bindings**，按第 0 步绑定 `DB`；保存后 **Redeploy** 一次使绑定生效。
 
 ### 后续更新
 
@@ -207,11 +228,13 @@ npm run dev:worker        # Worker 本地开发 → http://localhost:8787（自�
 
 | 环境 | 判定变量 | 动作 | 部署由谁完成 |
 |------|----------|------|--------------|
-| Pages Git 集成 | `CF_PAGES=1` | 确保 Pages 配置 | Pages 平台 |
+| Pages Git 集成 | `CF_PAGES=1` | **保持配置为中性**（不写 `pages_build_output_dir`），让 Dashboard 接管绑定 | Pages 平台 |
 | Workers Builds | `WORKERS_CI=1` | 切换为 Worker 配置 | `wrangler deploy` |
 | 本地命令行 | 无 | 切换配置 + 部署 + 恢复 | 脚本 |
 
-同一份 `wrangler.toml` 默认存 Pages 配置，Worker 相关命令按需临时切换，结束后自动恢复。**数据库绑定（`DB`）始终在 Dashboard 手动管理**，配置文件与脚本都不包含 `database_id`，因此 CI 环境无需任何数据库权限。
+仓库里的 `wrangler.toml` 默认就是中性配置（只有 `name` + `compatibility_date`）。Pages 模式下脚本不会往里写任何锁定字段，所以 Dashboard 的 **Bindings** 始终可编辑，D1 由你手动绑定。
+
+`wrangler.toml` 默认是中性配置（无 `pages_build_output_dir`、无 `main`、无 D1），Worker 相关命令按需临时切换，结束后自动恢复。**数据库绑定（`DB`）与 Pages 的构建输出目录都在 Dashboard 手动管理**，配置文件与脚本都不包含 `database_id`，因此 CI 环境无需任何数据库权限，Dashboard 的 Bindings 也不会被锁定。
 
 ---
 
@@ -337,7 +360,9 @@ npm run dev:worker        # Worker 本地开发 → http://localhost:8787（自�
 ## 常见问题
 
 - **Git 集成构建报错「未检测到 Cloudflare 登录」**：构建命令没有配成 `npm run build:ci`，而是误用了 `npm run deploy` / `npm run deploy:pages`（这两个是本地命令，CI 里没有登录凭证）。把构建命令改为 `npm run build:ci` 即可。
+- **Pages 里 Bindings 的「加号」灰色 / 点不了**：通常是因为项目曾用含 `pages_build_output_dir` 的 `wrangler.toml` 部署过，被 Cloudflare 当作配置源锁定了 Dashboard。本项目现已改为中性配置——把最新代码 push 上去、等 Pages 重新部署成功后，加号即恢复可点（详见「⚠️ 先搞清楚」一节）。
 - **Pages 里找不到 D1 绑定入口**：新版 Dashboard 路径是项目 → **Settings** → **Bindings** → **Add** → **D1 database bindings**；旧的 **Settings → Functions → D1 bindings** 已取消，不要按旧路径找。前提是 Pages 项目已成功创建、且账号下已有 D1 数据库。
+- **Pages 构建提示找不到输出目录**：因为 `wrangler.toml` 不含 `pages_build_output_dir`，必须在 Dashboard 的构建设置里把 **Build output directory** 填为 `public`。
 - **接口报 `DB` 未定义 / 500**：数据库没绑定或绑定名不对。按「第 0 步」在 Dashboard 创建 D1、执行 `schema.sql`、并以变量名 `DB` 绑定到项目；Pages 和 Worker 现在都在 **Settings → Bindings → Add → D1 database bindings**。绑定后需 Redeploy 才生效。
 - **Workers Builds 构建失败「Worker name 不匹配」**：Dashboard 里的 Worker 名称必须与 `wrangler.toml` 的 `name`（`countdown-days`）完全一致。
 - **Pages 报 wrangler.toml「does not appear to be valid」**：说明仓库里的 `wrangler.toml` 缺少 `pages_build_output_dir`，被当成了 Worker 配置。默认配置已带该字段；若手动改过，请恢复为 Pages 格式（见文件顶部注释）。
