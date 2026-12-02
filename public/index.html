@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#6366f1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0" />
+  <title>倒数日 · Days Matter</title>
+  <meta name="description" content="一个部署在 Cloudflare 上的倒数日应用，记录每一个值得期待的日子。" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="倒数日" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <script>window.COUNTDOWN_API_BASE = '';</script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ============ 认证界面 ============ -->
+  <div id="authView" class="auth-view" hidden>
+    <div class="auth-bg"><span></span><span></span><span></span></div>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-icon">⏳</span>
+        <h1>倒数日</h1>
+        <p>记录每一个值得期待的日子</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth="login" type="button">登录</button>
+        <button class="auth-tab" data-auth="register" type="button" id="registerTab">注册</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <label class="field">
+          <span class="field-label">用户名</span>
+          <input type="text" id="loginUser" autocomplete="username" placeholder="请输入用户名" required />
+        </label>
+        <label class="field">
+          <span class="field-label">密码</span>
+          <input type="password" id="loginPass" autocomplete="current-password" placeholder="请输入密码" required />
+        </label>
+        <p class="form-error" id="loginError" hidden></p>
+        <button class="primary-btn auth-submit" type="submit">登录</button>
+      </form>
+
+      <form id="registerForm" class="auth-form" hidden>
+        <label class="field">
+          <span class="field-label">用户名</span>
+          <input type="text" id="regUser" autocomplete="username" placeholder="2-32 个字符" required />
+        </label>
+        <label class="field">
+          <span class="field-label">密码</span>
+          <input type="password" id="regPass" autocomplete="new-password" placeholder="至少 6 位" required />
+        </label>
+        <label class="field">
+          <span class="field-label">确认密码</span>
+          <input type="password" id="regPass2" autocomplete="new-password" placeholder="再次输入密码" required />
+        </label>
+        <div class="field" id="turnstileField" hidden>
+          <div class="cf-turnstile" id="turnstileWidget"></div>
+        </div>
+        <p class="form-error" id="registerError" hidden></p>
+        <button class="primary-btn auth-submit" type="submit">注册</button>
+      </form>
+
+      <p class="auth-foot" id="authFoot">还没有账号？<a href="#" data-auth="register">立即注册</a></p>
+    </div>
+  </div>
+
+  <!-- ============ 主应用 ============ -->
+  <div class="app-shell" id="appView" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">⏳</span>
+        <div>
+          <h1>倒数日</h1>
+          <p class="brand-sub">Days Matter · 记录每一个值得期待的日子</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="installBtn" class="icon-btn" type="button" title="安装应用到桌面" aria-label="安装应用" hidden>⬇️</button>
+        <button id="themeToggle" class="icon-btn" type="button" title="切换深色/浅色模式" aria-label="切换主题">🌙</button>
+        <button id="adminBtn" class="icon-btn" type="button" title="管理后台" aria-label="管理后台" hidden>⚙️</button>
+        <div class="user-menu">
+          <button id="userBtn" class="user-btn" type="button">
+            <span class="avatar" id="userAvatar">U</span>
+            <span class="user-name" id="userName">用户</span>
+          </button>
+          <div class="user-dropdown" id="userDropdown" hidden>
+            <button type="button" id="logoutBtn">🚪 退出登录</button>
+          </div>
+        </div>
+        <button id="addBtn" class="primary-btn" type="button">
+          <span class="plus">＋</span> 新建倒数日
+        </button>
+      </div>
+    </header>
+
+    <section class="stats" aria-label="统计">
+      <div class="stat-card">
+        <span class="stat-number" id="statAll">0</span>
+        <span class="stat-label">全部日子</span>
+      </div>
+      <div class="stat-card stat-upcoming">
+        <span class="stat-number" id="statUpcoming">0</span>
+        <span class="stat-label">正在期待</span>
+      </div>
+      <div class="stat-card stat-past">
+        <span class="stat-number" id="statPast">0</span>
+        <span class="stat-label">已经走过</span>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="tabs" role="tablist" aria-label="筛选">
+        <button class="tab active" data-filter="all" role="tab" type="button">全部</button>
+        <button class="tab" data-filter="upcoming" role="tab" type="button">未来</button>
+        <button class="tab" data-filter="past" role="tab" type="button">过去</button>
+      </div>
+      <label class="sort-wrap">
+        <span>排序</span>
+        <select id="sortSelect" aria-label="排序方式">
+          <option value="date_asc">日期由近到远</option>
+          <option value="date_desc">日期由远到近</option>
+          <option value="created_desc">最近创建</option>
+          <option value="title">按标题</option>
+        </select>
+      </label>
+    </section>
+
+    <main>
+      <div id="loading" class="state-block" hidden>
+        <div class="spinner"></div>
+        <p>加载中…</p>
+      </div>
+      <div id="empty" class="state-block" hidden>
+        <div class="empty-emoji">🗓️</div>
+        <h2>还没有倒数日</h2>
+        <p>点击「新建倒数日」，记录你的第一个重要日子吧。</p>
+        <button class="primary-btn" id="emptyAddBtn" type="button">＋ 创建倒数日</button>
+      </div>
+      <div id="grid" class="card-grid"></div>
+    </main>
+
+    <footer class="footer">
+      <span>用 ☁️ 与 ❤️ 构建 · Cloudflare Worker / Pages + D1</span>
+    </footer>
+  </div>
+
+  <!-- ============ 新建/编辑弹窗 ============ -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <h2 id="modalTitle">新建倒数日</h2>
+        <button class="icon-btn" type="button" data-close aria-label="关闭">✕</button>
+      </div>
+      <form id="eventForm" class="modal-body" novalidate>
+        <div class="form-row">
+          <label class="field">
+            <span class="field-label">标题 <em>*</em></span>
+            <input type="text" id="fTitle" name="title" maxlength="100" placeholder="例如：新年、生日、旅行…" required />
+          </label>
+          <label class="field field-date">
+            <span class="field-label">日期 <em>*</em></span>
+            <input type="date" id="fDate" name="target_date" required />
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">描述</span>
+          <input type="text" id="fDesc" name="description" maxlength="300" placeholder="给这个日子写点什么（选填）" />
+        </label>
+        <div class="field">
+          <span class="field-label">图标 Emoji</span>
+          <div class="emoji-row" id="emojiRow"></div>
+        </div>
+        <div class="field">
+          <span class="field-label">卡片封面</span>
+          <div class="cover-tabs" role="tablist">
+            <button class="cover-tab active" data-cover="gradient" type="button">渐变</button>
+            <button class="cover-tab" data-cover="color" type="button">纯色</button>
+            <button class="cover-tab" data-cover="image" type="button">图片</button>
+          </div>
+          <div id="coverGradient" class="cover-options">
+            <div class="swatch-grid" id="gradientGrid"></div>
+          </div>
+          <div id="coverColor" class="cover-options" hidden>
+            <div class="color-row">
+              <input type="color" id="fColor" value="#6366f1" aria-label="选择封面颜色" />
+              <span id="colorValue">#6366f1</span>
+            </div>
+          </div>
+          <div id="coverImage" class="cover-options" hidden>
+            <input type="url" id="fImage" placeholder="粘贴图片 URL（https://…）" />
+            <p class="hint">支持任意可公开访问的图片地址。</p>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">封面预览</span>
+          <div class="preview" id="preview">
+            <div class="preview-cover" id="previewCover"><span id="previewEmoji">📅</span></div>
+            <div class="preview-info">
+              <strong id="previewTitle">标题预览</strong>
+              <span id="previewDate">选择日期后显示</span>
+            </div>
+          </div>
+        </div>
+        <p class="form-error" id="formError" hidden></p>
+        <div class="modal-foot">
+          <button class="ghost-btn" type="button" data-close>取消</button>
+          <button class="primary-btn" type="submit" id="submitBtn">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ 删除确认弹窗 ============ -->
+  <div id="confirmModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-confirm></div>
+    <div class="modal-panel confirm-panel" role="alertdialog" aria-modal="true">
+      <div class="confirm-icon">🗑️</div>
+      <h2>确认删除？</h2>
+      <p id="confirmText">删除后将无法恢复。</p>
+      <div class="modal-foot">
+        <button class="ghost-btn" type="button" data-close-confirm>取消</button>
+        <button class="danger-btn" type="button" id="confirmDeleteBtn">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 管理后台弹窗 ============ -->
+  <div id="adminModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-admin></div>
+    <div class="modal-panel admin-panel" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2>⚙️ 管理后台</h2>
+        <button class="icon-btn" type="button" data-close-admin aria-label="关闭">✕</button>
+      </div>
+      <div class="admin-body">
+        <div class="admin-tabs" role="tablist">
+          <button class="admin-tab active" data-admin="settings" type="button">系统设置</button>
+          <button class="admin-tab" data-admin="users" type="button">用户管理</button>
+        </div>
+
+        <!-- 系统设置 -->
+        <div id="adminSettings" class="admin-section">
+          <div class="setting-row">
+            <div class="setting-info">
+              <strong>开放注册</strong>
+              <span>关闭后新用户将无法注册账号</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setRegEnabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info">
+              <strong>人机验证（Turnstile）</strong>
+              <span>开启后注册需通过 Cloudflare Turnstile 验证</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setTurnstileEnabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">Turnstile Site Key（站点公钥）</span>
+            <input type="text" id="setSiteKey" placeholder="0xXXXXXXXXXXXX" />
+          </label>
+          <label class="field">
+            <span class="field-label">Turnstile Secret Key（密钥）</span>
+            <input type="password" id="setSecretKey" placeholder="留空表示不修改" />
+          </label>
+          <p class="hint">也可通过环境变量配置：REGISTRATION_ENABLED、TURNSTILE_ENABLED、TURNSTILE_SITE_KEY、TURNSTILE_SECRET_KEY。环境变量优先级高于此处设置。</p>
+          <p class="form-error" id="adminError" hidden></p>
+          <div class="modal-foot">
+            <button class="primary-btn" type="button" id="saveSettingsBtn">保存设置</button>
+          </div>
+        </div>
+
+        <!-- 用户管理 -->
+        <div id="adminUsers" class="admin-section" hidden>
+          <div id="userList" class="user-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <script src="./app.js"></script>
+</body>
+</html>

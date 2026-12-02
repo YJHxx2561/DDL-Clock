@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+*.log
+.dev.vars
+
+# workbuddy / codebuddy 相关文件，不推送
+.codebuddy/
+.workbuddy/
+*workbuddy*
+*codebuddy*
