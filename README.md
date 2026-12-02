@@ -90,9 +90,11 @@ countdown-app/
 
 ### 3. 绑定数据库（变量名 `DB`）
 
-- **Pages 项目**：项目 → **Settings** → **Functions** → **D1 database bindings** → **Add binding**：
+- **Pages 项目**：项目 → **Settings** → **Bindings** → **Add** → **D1 database bindings**：
   - Variable name 填 `DB`（**必须完全一致，代码里读的是 `env.DB`**）
   - D1 database 选 `countdown-db`
+  - 保存后必须 **Redeploy** 一次绑定才生效
+  > 新版 Dashboard 已把绑定入口统一到 **Settings → Bindings**，旧的 **Settings → Functions** 入口已取消；如果看不到 D1 选项，请刷新页面或确认项目已创建成功。
 - **Worker 项目**：Worker → **Settings** → **Bindings** → **Add** → **D1 database**：
   - Variable name 填 `DB`
   - D1 database 选 `countdown-db`
@@ -126,7 +128,7 @@ Pages 托管静态前端，`functions/api/[[route]].js` 提供 API，D1 用上�
    > `build:ci` 检测到 `CF_PAGES=1`，只确保 `wrangler.toml` 为 Pages 格式后以 0 退出；**不建库、不建表、不部署**——部署由 Pages 平台完成。
 
 5. 点击 **Save and Deploy**。构建完成后访问 `*.pages.dev`。
-6. 回到项目 **Settings → Functions → D1 bindings**，确认第 0 步的 `DB` 绑定已添加（若创建项目时尚未绑定，现在加上，然后重新部署一次）。
+6. 回到项目 **Settings → Bindings**，确认第 0 步的 `DB` 绑定已添加（若创建项目时尚未绑定，现在加上，然后重新部署一次）。
 
 ### 后续更新
 
@@ -335,7 +337,8 @@ npm run dev:worker        # Worker 本地开发 → http://localhost:8787（自�
 ## 常见问题
 
 - **Git 集成构建报错「未检测到 Cloudflare 登录」**：构建命令没有配成 `npm run build:ci`，而是误用了 `npm run deploy` / `npm run deploy:pages`（这两个是本地命令，CI 里没有登录凭证）。把构建命令改为 `npm run build:ci` 即可。
-- **接口报 `DB` 未定义 / 500**：数据库没绑定或绑定名不对。按「第 0 步」在 Dashboard 创建 D1、执行 `schema.sql`、并以变量名 `DB` 绑定到项目；Pages 绑定在 Settings → Functions，Worker 绑定在 Settings → Bindings。
+- **Pages 里找不到 D1 绑定入口**：新版 Dashboard 路径是项目 → **Settings** → **Bindings** → **Add** → **D1 database bindings**；旧的 **Settings → Functions → D1 bindings** 已取消，不要按旧路径找。前提是 Pages 项目已成功创建、且账号下已有 D1 数据库。
+- **接口报 `DB` 未定义 / 500**：数据库没绑定或绑定名不对。按「第 0 步」在 Dashboard 创建 D1、执行 `schema.sql`、并以变量名 `DB` 绑定到项目；Pages 和 Worker 现在都在 **Settings → Bindings → Add → D1 database bindings**。绑定后需 Redeploy 才生效。
 - **Workers Builds 构建失败「Worker name 不匹配」**：Dashboard 里的 Worker 名称必须与 `wrangler.toml` 的 `name`（`countdown-days`）完全一致。
 - **Pages 报 wrangler.toml「does not appear to be valid」**：说明仓库里的 `wrangler.toml` 缺少 `pages_build_output_dir`，被当成了 Worker 配置。默认配置已带该字段；若手动改过，请恢复为 Pages 格式（见文件顶部注释）。
 - **页面加载失败 / 接口 500**：确认 D1 已绑定且变量名为 `DB`，并已执行 `schema.sql`。
