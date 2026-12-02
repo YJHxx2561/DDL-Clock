@@ -1,23 +1,14 @@
 # ============================================================
-# 默认配置：Cloudflare Pages Git 集成（推荐，开箱即用）
+# Pages 项目默认配置
 #
-# 本文件默认按 Pages 项目配置：
-#   - pages_build_output_dir 指定静态输出目录 public/
-#   - functions/ 目录下的 Pages Functions 提供 /api/* 接口
-#   - [[d1_databases]] 绑定 D1 数据库（变量名 DB）
+# 这里只放静态站点的构建配置，不包含数据库绑定。
+# D1 数据库请在 Cloudflare Dashboard 中手动创建，并在
+# 项目 Settings → Bindings（Pages 为 Functions）里以变量名 DB 绑定。
+# 详见 README「部署」章节。
 #
 # Worker 部署请运行 `npm run deploy`，脚本会临时切换为 Worker 配置
 # （main + assets），部署完成后自动恢复本文件。
-#
-# ⚠️ 首次部署前：database_id 为占位符，需先在本地执行一次
-#    `npm run deploy` 或 `npm run deploy:pages`，脚本会创建数据库并
-#    把真实 database_id 写回本文件，然后提交到 Git 供 CI 使用。
 # ============================================================
 name = "countdown-days"
 pages_build_output_dir = "./public"
 compatibility_date = "2025-06-01"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "countdown-db"
-database_id = "00000000-0000-0000-0000-000000000000"

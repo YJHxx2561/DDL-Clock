@@ -26,7 +26,7 @@
 - 深色 / 浅色主题
 - RESTful API，D1 持久化存储
 - **Git 集成部署**：Pages / Worker 均支持连 GitHub 自动部署，push 即上线
-- **智能部署**：首次部署自动创建并绑定 D1，后续更新自动复用已有数据库
+- **Git 集成部署**：Pages / Worker 均支持连 GitHub，push 即自动部署；D1 在 Dashboard 手动绑定
 
 ## 项目结构
 
@@ -58,59 +58,75 @@ countdown-app/
 
 ## 部署总览
 
-本项目提供**两种独立部署形态**，二选一即可，每种都自带前端 + API + D1：
+本项目提供**两种独立部署形态**，二选一即可，每种都自带前端 + API：
 
 | 形态 | 入口 | Git 集成 | 特点 |
 |------|------|----------|------|
-| **Cloudflare Pages**（推荐） | `functions/api/[[route]].js` | ✅ Pages Git 集成 | 开箱即用，D1 自动绑定 |
+| **Cloudflare Pages**（推荐） | `functions/api/[[route]].js` | ✅ Pages Git 集成 | 静态托管 + Functions |
 | **Cloudflare Worker** | `worker/index.js` | ✅ Workers Builds | 单 Worker 托管全部 |
 
-**无论哪种形态，都强烈推荐用 Git 集成部署**：连上 GitHub 仓库后，以后 `git push` 就会自动构建部署，无需每次手动敲命令。下述两种 Git 集成都已适配。
+**推荐用 Git 集成部署**：连上 GitHub 仓库后，以后 `git push` 就会自动构建部署，无需每次敲命令。两种 Git 集成都已适配。
 
-> **重要前提 —— 首次需在本地初始化一次数据库**
-> Git 集成的 CI 环境**没有创建 D1 的权限**，所以第一次必须先在本地（已登录 Cloudflare）跑一条命令，让脚本创建数据库、建表、并把真实 `database_id` 写回 `wrangler.toml`。这一步只需做一次，之后提交到 Git，CI 就能复用。
+> **关于数据库（重要）**
+> 本项目**不会在部署时自动创建或迁移数据库**，也不会向 `wrangler.toml` 写入 `database_id`。
+> D1 数据库完全在 **Cloudflare Dashboard 手动创建、手动建表、手动绑定**（变量名固定为 `DB`）。
+> 这样部署脚本与 CI 环境都不需要任何数据库写权限，也不会因占位符 `database_id` 失败。
 
-```bash
-cd countdown-app
-npm install
-npx wrangler login          # 浏览器登录；或设置环境变量 CLOUDFLARE_API_TOKEN
-npm run deploy:pages        # 首次：创建 D1 → 建表 → 部署 → 写回真实 database_id
-git add wrangler.toml && git commit -m "写入 D1 database_id" && git push
-```
+---
 
-执行后 `wrangler.toml` 里的 `database_id` 会从占位符变成真实值，**务必提交这个改动**。
+## 第 0 步（必做）：手动创建并绑定 D1 数据库
+
+无论选 Pages 还是 Worker，都要先在 Dashboard 完成这一步。**只需做一次**。
+
+### 1. 创建数据库
+
+1. 打开 [Cloudflare Dashboard → Workers & Pages → D1](https://dash.cloudflare.com/?to=/:account/workers-and-pages/d1)。
+2. 点击 **Create database**，名称填 `countdown-db`，随便选一个区域。
+3. 创建完成后，进入该数据库 → **Console** 标签。
+
+### 2. 建表
+
+把仓库里 [`schema.sql`](./schema.sql) 的全部内容复制粘贴到 Console 输入框，点击执行。这会创建 `users` / `sessions` / `settings` / `countdowns` 四张表及默认设置。（可重复执行，语句均为幂等。）
+
+### 3. 绑定数据库（变量名 `DB`）
+
+- **Pages 项目**：项目 → **Settings** → **Functions** → **D1 database bindings** → **Add binding**：
+  - Variable name 填 `DB`（**必须完全一致，代码里读的是 `env.DB`**）
+  - D1 database 选 `countdown-db`
+- **Worker 项目**：Worker → **Settings** → **Bindings** → **Add** → **D1 database**：
+  - Variable name 填 `DB`
+  - D1 database 选 `countdown-db`
+
+保存后即可。此后应用就能通过 `env.DB` 访问数据库。
+
+> 首个注册的用户会自动成为管理员。建库建表完成后，打开站点注册第一个账号即可开始使用。
 
 ---
 
 ## 方式一（推荐）：Pages Git 集成
 
-Pages 托管静态前端 + Pages Functions 提供 API，D1 由仓库的 `wrangler.toml` 自动绑定，**无需在 Dashboard 手动配置绑定**。
+Pages 托管静态前端，`functions/api/[[route]].js` 提供 API，D1 用上面第 0 步绑定的 `DB`。
 
 ### 首次设置
 
-1. 完成上面「部署总览」的**本地首次初始化**并提交 `wrangler.toml`。
+1. 完成上面**第 0 步**（建库 + 建表 + 绑定 `DB`）。
 2. 打开 [Cloudflare Dashboard → Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)。
-3. 点击 **Create** → **Pages** → **Connect to Git**，选择 GitHub 并授权，选中 `DDL-Clock` 仓库。
-4. 进入 **Configure** 页面，按如下填写：
+3. **Create** → **Pages** → **Connect to Git**，授权 GitHub，选中 `DDL-Clock` 仓库。
+4. **Configure** 页面按如下填写：
 
    | 配置项 | 值 |
    |--------|-----|
-   | Project name | `countdown-days`（与 `wrangler.toml` 的 `name` 一致） |
+   | Project name | `countdown-days` |
    | Production branch | `main` |
    | Framework preset | **None** |
    | **Build command** | `npm run build:ci` |
    | **Build output directory** | `public` |
    | Root directory | 留空（仓库根目录） |
 
-5. 展开 **Environment variables (advanced)**，推荐添加：
+   > `build:ci` 检测到 `CF_PAGES=1`，只确保 `wrangler.toml` 为 Pages 格式后以 0 退出；**不建库、不建表、不部署**——部署由 Pages 平台完成。
 
-   | 变量名 | 说明 |
-   |--------|------|
-   | `CLOUDFLARE_API_TOKEN` | 可选但推荐。用于 CI 里幂等执行 `schema.sql`；不填也能部署，仅跳过自动建表 |
-
-   > `build:ci` 脚本检测到 `CF_PAGES=1`，会自动把配置切换为 Pages 格式、确保 D1 绑定正确、并尝试执行 `schema.sql`（失败仅警告，不影响部署）。
-
-6. 点击 **Save and Deploy**。首次构建完成后即可通过 `*.pages.dev` 域名访问。
+5. 点击 **Save and Deploy**。构建完成后访问 `*.pages.dev`。
+6. 回到项目 **Settings → Functions → D1 bindings**，确认第 0 步的 `DB` 绑定已添加（若创建项目时尚未绑定，现在加上，然后重新部署一次）。
 
 ### 后续更新
 
@@ -118,7 +134,7 @@ Pages 托管静态前端 + Pages Functions 提供 API，D1 由仓库的 `wrangle
 git add . && git commit -m "..." && git push
 ```
 
-Push 后 Pages 自动重新构建部署，无需手动操作。
+Push 后 Pages 自动重新构建部署。
 
 > `public/_routes.json` 已配置好，只有 `/api/*` 触发 Functions，静态资源不额外计费。
 
@@ -126,14 +142,14 @@ Push 后 Pages 自动重新构建部署，无需手动操作。
 
 ## 方式二：Workers Builds（Worker Git 集成）
 
-一个 Worker 同时托管静态前端 + API + D1。Cloudflare 在 CI 里自动注入部署凭证，默认执行 `wrangler deploy`。
+一个 Worker 同时托管静态前端 + API。Cloudflare 在 CI 里自动注入部署凭证，默认执行 `wrangler deploy`。
 
 ### 首次设置
 
-1. 同样先完成「部署总览」的**本地首次初始化**并提交 `wrangler.toml`。
+1. 完成上面**第 0 步**（建库 + 建表 + 绑定 `DB`）。
 2. 打开 [Cloudflare Dashboard → Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)。
-3. 点击 **Create** → **Worker** → **Connect to Git**（或 **GitHub**），授权后选中 `DDL-Clock` 仓库。
-4. 在构建配置里填写：
+3. **Create** → **Worker** → **Connect to Git**，选中 `DDL-Clock` 仓库。
+4. 构建配置填写：
 
    | 配置项 | 值 |
    |--------|-----|
@@ -143,11 +159,11 @@ Push 后 Pages 自动重新构建部署，无需手动操作。
    | **Build command** | `npm run build:ci` |
    | **Deploy command** | `npx wrangler deploy`（默认值，无需修改） |
 
-   > `build:ci` 检测到 `WORKERS_CI=1` 后，会把 `wrangler.toml` 临时切换为 Worker 格式（`main` + `assets` + D1），随后 Cloudflare 的 `wrangler deploy` 使用这份配置完成部署。**部署命令保持默认，不要改成 `npm run deploy`**——后者是本地全自动命令，在 CI 里会重复部署。
+   > `build:ci` 检测到 `WORKERS_CI=1` 后，把 `wrangler.toml` 临时切换为 Worker 格式（`main` + `assets`）并以 0 退出；**不建库、不建表、不部署**。随后 Cloudflare 的 `wrangler deploy` 用这份配置部署。**部署命令保持默认，不要改成 `npm run deploy`。**
 
-5. 在 **Settings → Build → Build variables and secrets** 里按需添加 Turnstile 等运行时密钥（见「环境变量配置」）。
-   - D1 绑定来自仓库 `wrangler.toml`，**无需在 Dashboard 手动添加**。
-6. 点击 **Save and Deploy**，访问 `*.workers.dev` 域名。
+5. 在 **Settings → Variables and Secrets** 按需添加 Turnstile 等运行时变量（见「环境变量配置」）。
+   - D1 绑定用第 0 步在 **Settings → Bindings** 手动添加的 `DB`，不在配置文件里。
+6. 点击 **Save and Deploy**，访问 `*.workers.dev`。
 
 ### 后续更新
 
@@ -159,36 +175,41 @@ git add . && git commit -m "..." && git push
 
 ## 备选：本地命令行部署（不用 Git 集成）
 
-如果不想用 Git 集成，也可以在本地手动部署。`scripts/deploy.mjs` 全自动处理：检查登录 → 查询/创建 D1 → 建表 → 部署 → 写回真实 `database_id`。
+本地部署同样不碰数据库（数据库仍由 Dashboard 管理）。`scripts/deploy.mjs` 负责检查登录、切换配置、部署、恢复配置。
 
 ```bash
-npm run deploy         # 部署为 Worker
-npm run deploy:pages   # 部署为 Pages
+npm install
+npx wrangler login        # 或设置 CLOUDFLARE_API_TOKEN
+
+npm run deploy            # 部署为 Worker
+npm run deploy:pages      # 部署为 Pages
 ```
 
-**本地开发**：
+**本地开发**（使用本地模拟 D1，与线上无关，需先建本地表）：
 
 ```bash
-npm run db:init        # 初始化本地 D1（首次）
-npm run db:seed        # 可选：导入示例数据
+npm run db:init           # 初始化本地 D1 表结构（首次）
+npm run db:seed           # 可选：导入示例数据
 
-npm run dev            # Pages 本地开发 → http://localhost:8788
-npm run dev:worker     # Worker 本地开发 → http://localhost:8787（自动临时切换配置）
+npm run dev               # Pages 本地开发 → http://localhost:8788
+npm run dev:worker        # Worker 本地开发 → http://localhost:8787（自动临时切换配置）
 ```
+
+> 想用命令行对线上库建表，可在创建数据库后执行 `npm run db:init:remote`（需本地已登录且数据库已存在），这与 Dashboard Console 执行 `schema.sql` 二选一。
 
 ---
 
 ## 部署机制说明（原理）
 
-`npm run build:ci` 调用的 `scripts/deploy.mjs` 会读取 Cloudflare 注入的环境变量，自动判定当前 CI 类型：
+`npm run build:ci` 调用的 `scripts/deploy.mjs` 读取 Cloudflare 注入的环境变量判定 CI 类型，**只准备配置，绝不碰数据库、绝不部署**：
 
 | 环境 | 判定变量 | 动作 | 部署由谁完成 |
 |------|----------|------|--------------|
-| Pages Git 集成 | `CF_PAGES=1` | 写 Pages 配置 + 幂等建表 | Pages 平台 |
-| Workers Builds | `WORKERS_CI=1` | 写 Worker 配置 + 幂等建表 | `wrangler deploy` |
-| 本地命令行 | 无 | 全自动建库 + 建表 + 部署 | 脚本 |
+| Pages Git 集成 | `CF_PAGES=1` | 确保 Pages 配置 | Pages 平台 |
+| Workers Builds | `WORKERS_CI=1` | 切换为 Worker 配置 | `wrangler deploy` |
+| 本地命令行 | 无 | 切换配置 + 部署 + 恢复 | 脚本 |
 
-这样同一份 `wrangler.toml` 就能同时适配两种部署形态：默认存 Pages 配置，Worker 相关命令按需临时切换，结束后自动恢复。数据库 `database_id` 一旦在本地首次初始化写入并提交，两种 CI 都能直接复用。
+同一份 `wrangler.toml` 默认存 Pages 配置，Worker 相关命令按需临时切换，结束后自动恢复。**数据库绑定（`DB`）始终在 Dashboard 手动管理**，配置文件与脚本都不包含 `database_id`，因此 CI 环境无需任何数据库权限。
 
 ---
 
@@ -314,7 +335,7 @@ npm run dev:worker     # Worker 本地开发 → http://localhost:8787（自动�
 ## 常见问题
 
 - **Git 集成构建报错「未检测到 Cloudflare 登录」**：构建命令没有配成 `npm run build:ci`，而是误用了 `npm run deploy` / `npm run deploy:pages`（这两个是本地命令，CI 里没有登录凭证）。把构建命令改为 `npm run build:ci` 即可。
-- **CI 提示「database_id 尚未填写真实值」**：首次没在本地初始化数据库。先在本地登录并跑一次 `npm run deploy:pages`，脚本会创建 D1 并把真实 ID 写回 `wrangler.toml`，**提交该文件**后再 push。
+- **接口报 `DB` 未定义 / 500**：数据库没绑定或绑定名不对。按「第 0 步」在 Dashboard 创建 D1、执行 `schema.sql`、并以变量名 `DB` 绑定到项目；Pages 绑定在 Settings → Functions，Worker 绑定在 Settings → Bindings。
 - **Workers Builds 构建失败「Worker name 不匹配」**：Dashboard 里的 Worker 名称必须与 `wrangler.toml` 的 `name`（`countdown-days`）完全一致。
 - **Pages 报 wrangler.toml「does not appear to be valid」**：说明仓库里的 `wrangler.toml` 缺少 `pages_build_output_dir`，被当成了 Worker 配置。默认配置已带该字段；若手动改过，请恢复为 Pages 格式（见文件顶部注释）。
 - **页面加载失败 / 接口 500**：确认 D1 已绑定且变量名为 `DB`，并已执行 `schema.sql`。
